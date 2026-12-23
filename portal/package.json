@@ -1,0 +1,45 @@
+{
+  "name": "portal-comercios",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/contratos",
+    "apps/portal",
+    "apps/pagos",
+    "apps/servidor"
+  ],
+  "scripts": {
+    "preparar": "npm ci && npm ci --prefix apps/reportes",
+    "build": "npm run build -w pagos && npm run build --prefix apps/reportes && npm run build -w portal",
+    "start": "concurrently -k=false -n portal,pagos,reportes -c cyan,yellow,magenta \"npm:start:portal\" \"npm:start:pagos\" \"npm:start:reportes\"",
+    "start:portal": "node apps/servidor/src/index.ts",
+    "start:pagos": "node apps/servidor/src/cdn.ts pagos 5301",
+    "start:reportes": "node apps/servidor/src/cdn.ts reportes 5302",
+    "watch": "concurrently -k -n w:portal,w:pagos \"npm run build -w portal -- --watch\" \"npm run build -w pagos -- --watch\"",
+    "dev:pagos": "npm run dev -w pagos",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "auditar": "npm audit --audit-level=high && npm audit --audit-level=high --prefix apps/reportes"
+  },
+  "devDependencies": {
+    "@module-federation/vite": "1.26.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "concurrently": "10.1.0",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "fsevents": false
+  }
+}

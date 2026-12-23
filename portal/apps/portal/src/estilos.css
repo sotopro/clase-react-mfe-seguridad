@@ -1,0 +1,33 @@
+:root { color-scheme: dark; --fondo: #0a0f1e; --panel: #121a2e; --linea: #2b3a5c; --texto: #e8eef8; --suave: #a9b6cf; --cian: #5cd6f5; --ambar: #f5b34c; --rojo: #ff8a8a; font: 16px/1.5 system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); }
+h1, h2, h3 { margin: 0; line-height: 1.2; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.2rem; }
+a { color: var(--cian); overflow-wrap: anywhere; }
+small { color: var(--suave); }
+:focus-visible { outline: 3px solid var(--cian); outline-offset: 2px; }
+.barra { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 24px; border-bottom: 1px solid var(--linea); }
+.barra nav { display: flex; gap: 8px; margin-right: auto; }
+main { max-width: 1040px; margin: 0 auto; padding: 16px 24px 48px; }
+button { font: inherit; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--linea); background: transparent; color: var(--texto); cursor: pointer; }
+button[aria-current], form button:not([type="button"]) { background: var(--cian); border-color: var(--cian); color: var(--fondo); font-weight: 600; }
+button:disabled { opacity: 0.6; cursor: default; }
+label { display: grid; gap: 6px; color: var(--suave); }
+input { font: inherit; min-height: 44px; min-width: 0; width: 100%; padding: 0 12px; border-radius: 10px; border: 1px solid var(--linea); background: var(--fondo); color: var(--texto); }
+form { display: grid; gap: 14px; }
+.tarjeta { grid-template-columns: minmax(0, 1fr); background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; padding: 24px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+.rejilla { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.login { max-width: 380px; margin: 12vh auto 0; }
+.centro { text-align: center; margin-top: 20vh; }
+.alias { margin: 0; font-size: 1.4rem; font-weight: 600; overflow-wrap: anywhere; }
+.aviso { min-height: 1.5em; margin: 0 0 12px; color: var(--ambar); }
+.error { margin: 0; color: var(--rojo); }
+.caido { border-color: var(--rojo); justify-items: start; }
+.caido p { margin: 0; }
+.esqueleto { min-height: 200px; color: var(--suave); }
+.campana img { display: none; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--linea); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+reportes-comercio { display: block; }
+.tabla { overflow-x: auto; position: relative; }

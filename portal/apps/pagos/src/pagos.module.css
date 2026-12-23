@@ -1,0 +1,4 @@
+.remoto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 24px; border: 2px dashed #5cd6f5; border-radius: 14px; min-width: 0; }
+.etiqueta { color: #5cd6f5; font: 600 0.85rem ui-monospace, monospace; }
+.formulario { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

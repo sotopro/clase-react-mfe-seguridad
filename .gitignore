@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.angular/
+*.tsbuildinfo
+.DS_Store
+diagramas/.evidencia/
+diagramas/*.delivery.json

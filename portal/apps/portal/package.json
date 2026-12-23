@@ -1,0 +1,1 @@
+{"name":"portal","version":"1.0.0","private":true,"type":"module","scripts":{"build":"vite build"},"dependencies":{"@module-federation/runtime":"2.9.7","dompurify":"3.5.1","react":"19.3.1","react-dom":"19.3.1"}}
